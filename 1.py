@@ -1,6 +1,7 @@
 import requests
 import time
 import os
+import sys
 
 # 从 GitHub Actions 环境变量中读取
 CHECK_API_URL = os.getenv("CHECK_API_URL")
@@ -9,7 +10,7 @@ SOURCE_URL = os.getenv("CHECK_TOKEN1")
 OUTPUT_FILE = "rejjet.txt"
 
 def get_proxy_info(proxy_url):
-    # 确保变量存在
+    """调用 API 获取代理信息"""
     if not CHECK_API_URL or not CHECK_TOKEN:
         print("错误: 未找到环境变量 CHECK_API_URL 或 CHECK_TOKEN")
         return None
@@ -22,21 +23,34 @@ def get_proxy_info(proxy_url):
         response = requests.get(CHECK_API_URL, params=params, timeout=15)
         if response.status_code == 200:
             data = response.json()
-            if data.get("success") is true:
-                # 提取 abuser_score 数值
+            if data.get("success") is True:
                 score_str = data.get("company", {}).get("abuser_score", "0 (Unknown)")
                 try:
                     score_val = float(score_str.split()[0])
                 except (ValueError, IndexError):
                     score_val = 999.0
-                
+
                 return {
                     "line": f"{proxy_url:<40} {data.get('loc', 'UN'):<5} {score_str}",
-                    "score": score_val
+                    "score": score_val,
+                    "loc": data.get('loc', 'UN'),
+                    "score_val": score_val
                 }
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"请求异常: {proxy_url} -> {e}")
     return None
+
+def print_progress(index, total, proxy, result):
+    """显示每条代理检测结果"""
+    bar_len = 30
+    filled_len = int(bar_len * index / total)
+    bar = "█" * filled_len + "-" * (bar_len - filled_len)
+    
+    status = "有效" if result else "无效"
+    score = f"{result['score_val']}" if result else "-"
+    loc = result['loc'] if result else "UN"
+
+    print(f"[{index}/{total}] |{bar}| {status} | {proxy} | 分数: {score} | 位置: {loc}")
 
 def main():
     print("正在拉取远程代理列表...")
@@ -47,7 +61,6 @@ def main():
         print(f"无法获取源数据: {e}")
         return
 
-    # 仅过滤 SOCKS5
     socks5_list = [line.strip() for line in all_lines if line.strip().startswith("socks5://")]
     total = len(socks5_list)
     print(f"共找到 {total} 条 SOCKS5 代理，开始顺序检测...")
@@ -57,9 +70,7 @@ def main():
         result = get_proxy_info(proxy)
         if result:
             valid_results.append(result)
-            print(f"[{index}/{total}] 有效: {proxy}")
-        
-        # 顺序执行，每秒约 2-3 个请求，保护 API
+        print_progress(index, total, proxy, result)
         time.sleep(0.4)
 
     # 排序：评分越低（风险越小）越靠前
