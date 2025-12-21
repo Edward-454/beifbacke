@@ -22,7 +22,7 @@ def get_proxy_info(proxy_url):
         response = requests.get(CHECK_API_URL, params=params, timeout=15)
         if response.status_code == 200:
             data = response.json()
-            if data.get("success") is True:
+            if data.get("success") is true:
                 # 提取 abuser_score 数值
                 score_str = data.get("company", {}).get("abuser_score", "0 (Unknown)")
                 try:
