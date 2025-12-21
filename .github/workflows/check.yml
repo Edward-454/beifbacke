@@ -28,7 +28,7 @@ jobs:
           CHECK_API_URL: ${{ vars.CHECK_API_URL }}
           CHECK_TOKEN: ${{ secrets.CHECK_TOKEN }}
           CHECK_TOKEN1: ${{ secrets.CHECK_TOKEN1 }}
-        run: python check_proxies.py
+        run: python 1.py
 
       - name: Commit Results
         run: |
