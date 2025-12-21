@@ -8,7 +8,7 @@ from threading import Lock
 CHECK_API_URL = os.getenv("CHECK_API_URL")
 CHECK_TOKEN = os.getenv("CHECK_TOKEN")
 SOURCE_URL = os.getenv("CHECK_TOKEN1")
-OUTPUT_FILE = "rejjet.txt"
+OUTPUT_FILE = "rhtp.txt"
 
 # 并发线程数，建议 10-20 之间
 MAX_WORKERS = 8
