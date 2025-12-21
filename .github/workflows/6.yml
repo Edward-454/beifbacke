@@ -12,6 +12,10 @@ jobs:
 
     steps:
     - name: Check env
+      env:
+          CHECK_API_URL: ${{ secrets.CHECK_API_URL }}
+          CHECK_TOKEN: ${{ secrets.CHECK_TOKEN }}
+          CHECK_TOKEN1: ${{ secrets.CHECK_TOKEN1 }}
       run: |
        echo "CHECK_TOKEN=${CHECK_TOKEN}"
        curl "${CHECK_API_URL}?token=${CHECK_TOKEN}&proxy=socks5://98.188.47.132:4145"
