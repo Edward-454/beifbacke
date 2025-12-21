@@ -1,0 +1,39 @@
+name: SOCKS5 Proxy Checker (Variable Mode)
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+jobs:
+  run-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+
+      - name: Install Dependencies
+        run: pip install requests
+
+      - name: Run Script
+        # 将 GitHub Secrets/Variables 映射为环境变量
+        env:
+          CHECK_API_URL: ${{ secrets.CHECK_API_URL }}
+          CHECK_TOKEN: ${{ secrets.CHECK_TOKEN }}
+          CHECK_TOKEN1: ${{ secrets.CHECK_TOKEN1 }}
+        run: python 3.py
+
+      - name: Commit Results
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add rhtp.txt
+          git commit -m "Update SOCKS5 Proxy: $(date +'%Y-%m-%d %H:%M')" || exit 0
+          git push
