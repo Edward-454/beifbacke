@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   fetch:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     # 比任务上限多留出收尾时间；真正的 30 分钟限制在下面的 step 里
     timeout-minutes: 40
 
@@ -47,7 +47,7 @@ jobs:
           set -uo pipefail
           log=/tmp/sgcc-daily.log
           # 30 分钟硬上限：到点先 SIGTERM，宽限 60s 后 SIGKILL
-          timeout -k 60s 30m docker compose run --rm -T sgcc_electricity 2>&1 | tee "$log"
+          timeout -k 60s 40m docker compose run --rm -T sgcc_electricity_app 2>&1 | tee "$log"
           rc=${PIPESTATUS[0]}
 
           if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
