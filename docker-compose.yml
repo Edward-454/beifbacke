@@ -1,0 +1,21 @@
+services:
+  sgcc_electricity_app:
+    env_file:
+      - .env
+    image: registry.cn-hangzhou.aliyuncs.com/arcw/sgcc_electricity:latest
+    container_name: sgcc_electricity
+    network_mode: "host"
+    environment:
+      - SET_CONTAINER_TIMEZONE=true
+      - CONTAINER_TIMEZONE=Asia/Shanghai
+    restart: unless-stopped
+    volumes:
+      - ./:/data
+      - ./scripts/main.py:/app/main.py
+      - ./scripts/data_fetcher.py:/app/data_fetcher.py
+      - ./scripts/sensor_updator.py:/app/sensor_updator.py
+      - ./scripts/notify.py:/app/notify.py
+      - ./scripts/click_captcha_solver.py:/app/click_captcha_solver.py
+      - ./scripts/captcha_playwright.py:/app/captcha_playwright.py
+    command: python3 main.py
+    init: true
