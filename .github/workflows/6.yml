@@ -1,21 +1,67 @@
-name: SOCKS5 Proxy Checker (Variable Mode)
+name: SGCC Electricity Daily
 
 on:
   schedule:
-    - cron: '0 0 * * *'
+    # UTC 00:10 = 北京时间 08:10
+    - cron: '10 04 * * *'
   workflow_dispatch:
 
+concurrency:
+  group: sgcc-daily
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 jobs:
-  run-check:
+  fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    # 比任务上限多留出收尾时间；真正的 30 分钟限制在下面的 step 里
+    timeout-minutes: 40
 
     steps:
-    - name: Check env
-      env:
-          CHECK_API_URL: ${{ secrets.CHECK_API_URL }}
-          CHECK_TOKEN: ${{ secrets.CHECK_TOKEN }}
-          CHECK_TOKEN1: ${{ secrets.CHECK_TOKEN1 }}
-      run: |
-       echo "CHECK_TOKEN=${CHECK_TOKEN}"
-       curl "${CHECK_API_URL}?token=${CHECK_TOKEN}&proxy=socks5://98.188.47.132:4145"
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      
+      - name: Write .env from secret
+        env:
+          SGCC_ENV: ${{ secrets.SGCC_ENV }}
+        run: |
+          if [ -z "$SGCC_ENV" ]; then
+            echo "::error::缺少 SGCC_ENV secret"; exit 1
+          fi
+          mkdir -p data
+          # tr -d '\r' 防止 Windows 换行污染配置
+          printf '%s\n' "$SGCC_ENV" | tr -d '\r' > .env
+          chmod 600 .env
+          test -s .env
+
+      - name: Pull image
+        run: docker compose pull --quiet
+
+      - name: Run daily job
+        # 外层兜底：万一 timeout 本身没生效，GitHub 在 32 分钟强杀本 step
+        timeout-minutes: 32
+        run: |
+          set -uo pipefail
+          log=/tmp/sgcc-daily.log
+          # 30 分钟硬上限：到点先 SIGTERM，宽限 60s 后 SIGKILL
+          timeout -k 60s 30m docker compose run --rm -T sgcc_electricity 2>&1 | tee "$log"
+          rc=${PIPESTATUS[0]}
+
+          if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+            echo "::error::任务超过 30 分钟未结束，已强制终止"
+            echo "----- 超时前最后 50 行日志 -----"
+            tail -50 "$log"
+            # 不管容器什么状态，直接清掉
+            docker compose down --remove-orphans --timeout 10 || true
+            exit 1
+          fi
+
+          exit "$rc"
+
+      - name: Cleanup
+        if: always()
+        # run 会顺手拉起 depends_on 的依赖容器，这里统一清掉
+        run: docker compose down --remove-orphans --timeout 10 || true
