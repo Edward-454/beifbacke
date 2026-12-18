@@ -156,7 +156,7 @@ class SstpProbe:
     def _context(legacy):
         """legacy=True 时放宽到 TLS1.0 + 低安全级别, 兼容老版本 SoftEther。"""
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        ctx.check_hostname = False          # VPNGate 节点用自签证书
+        ctx.check_hostname = False          # Gate 用自签证书
         ctx.verify_mode = ssl.CERT_NONE
         if not legacy:
             return ctx
@@ -324,7 +324,7 @@ class Node:
 
 
 def nodes_from_csv(path, limit=None):
-    """: 从 vpngate.csv 读取 (列: Country,Hostname,IP,Speed_Mbps,TCP_Port)。"""
+    """: 从 gate.csv 读取 (列: Country,Hostname,IP,Speed_Mbps,TCP_Port)。"""
     nodes = []
     with open(path, encoding="utf-8", newline="") as f:
         for row in csvmod.DictReader(f):
@@ -361,15 +361,15 @@ def check_node(node, timeout, sni=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="用 SSTP 握手验证 VPNGate 节点有效性(无需 xray)")
-    parser.add_argument("--csv", required=True, help="vpngate.csv (用 Country + Hostname + TCP_Port)")
+    parser = argparse.ArgumentParser(description="用 SSTP 握手验证 VPNGate 有效性(无需 xray)")
+    parser.add_argument("--csv", required=True, help="gate.csv (用 Country + Hostname + TCP_Port)")
     parser.add_argument("--workers", type=int, default=16, help="并发数 (默认 16)")
-    parser.add_argument("--timeout", type=int, default=15, help="单节点超时秒数 (默认 15)")
+    parser.add_argument("--timeout", type=int, default=15, help="单超时秒数 (默认 15)")
     parser.add_argument("--limit", type=int, help="只测前 N 个")
-    parser.add_argument("--user", default="vpn", help="PAP 用户名 (默认 vpn)")
-    parser.add_argument("--password", default="vpn", help="PAP 密码 (默认 vpn)")
-    parser.add_argument("--sni", help="TLS SNI (默认用节点域名)")
-    parser.add_argument("--out", default="valid_nodes.txt", help="把有效节点写入该文件(默认 valid_nodes.txt)")
+    parser.add_argument("--user", default="vpn", help="PAP 用户名 (默认 )")
+    parser.add_argument("--password", default="vpn", help="PAP 密码 (默认 )")
+    parser.add_argument("--sni", help="TLS SNI (默认用域名)")
+    parser.add_argument("--out", default="valid_nodes.txt", help="把有效写入该文件(默认 valid_nodes.txt)")
     parser.add_argument("--verbose", action="store_true", help="逐条打印结果")
     args = parser.parse_args()
 
@@ -377,10 +377,10 @@ def main():
     source = args.csv
 
     if not nodes:
-        print("没有解析到任何节点")
+        print("没有解析到任何")
         return 0
 
-    print("待测节点: %d (来源 %s)" % (len(nodes), source))
+    print("待测: %d (来源 %s)" % (len(nodes), source))
 
     valid, invalid = [], []
     done = 0
@@ -404,7 +404,7 @@ def main():
         with open(args.out, "w", encoding="utf-8") as f:
             for node, _ in valid:
                 f.write("sstp://vpn:vpn@%s:%d#%s\n" % (node.host, node.port, node.country))
-        print("有效节点已写入: %s (%d 条)" % (args.out, len(valid)))
+        print("有效已写入: %s (%d 条)" % (args.out, len(valid)))
     return 0
 
 
