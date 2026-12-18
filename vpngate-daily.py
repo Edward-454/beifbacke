@@ -62,7 +62,7 @@ def parse_rows(text):
 
 
 def save_to_file(nodes, filepath=OUTPUT_CSV):
-    """保存节点数据到固定文件 gate.csv（覆盖写入）。"""
+    """保存数据到固定文件 gate.csv（覆盖写入）。"""
     with open(filepath, "w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(HEADER)
@@ -85,7 +85,7 @@ def main():
         return 1
 
     filepath = save_to_file(nodes)
-    print(f"已保存 {len(nodes)} 个节点到: {filepath}")
+    print(f"已保存 {len(nodes)} 个到: {filepath}")
     print("完成")
     return 0
 
