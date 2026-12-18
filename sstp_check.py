@@ -1,54 +1,14 @@
 #!/usr/bin/env python3
-"""
-直接对 VPNGate 公共节点做 SSTP 握手, 验证节点是否有效。
 
-与 scripts/test_nodes.py 的区别:
-  - 不需要 xray 内核, 不需要 vless 入口 (saas.sin.fan), 只用 Python 标准库;
-  - 直接连节点本身 (链接 path 里的 sstp://vpn:vpn@host:port), 验证的是
-    "这个 VPNGate 节点还活着", 而不是 "入口 + 节点整条链路可用"。
-
-SSTP 建连过程(与 cf-vpngate/worker.js 的 createSstpClient/establish 完全一致):
-  1) TCP 连节点 443(或 TCP_Port) 端口, 外面套一层 TLS(节点用自签证书, 故不校验证书);
-  2) 在 TLS 流上发一个"永不结束"的 HTTP 请求:
-         SSTP_DUPLEX_POST /sra_{BA195980-CD49-458b-9E23-C84EE0ADCD75}/ HTTP/1.1
-         Content-Length: 18446744073709551615
-     服务端回 200 之后, 这条 TLS 流就变成了一条全双工的 SSTP 隧道;
-  3) 紧接着在同一个流里发 SSTP 控制报文 MSG_CALL_CONNECT_REQUEST(携带封装协议=PPP),
-     再发 SSTP 数据报文(载荷是 PPP 帧);
-  4) 隧道内跑 PPP 协商:
-         LCP  Configure-Request/Ack  ->  链路参数协商 (MRU 1500)
-         PAP  Authenticate-Request   ->  用户名/密码固定 vpn / vpn
-         IPCP Configure-Request/Nak/Ack -> 服务端分配虚拟 IPv4
-     拿到 IPCP 分配的 IP 即认为该节点可用;
-  5) 可选 (--tcp): 在 PPP 之上手工构造 IPv4 + TCP 报文, 对目标发起三次握手
-     (SYN -> SYN+ACK -> ACK), 证明该节点不仅能握手, 还能真的把流量送出去。
-
-报文格式要点(照搬 worker.js):
-  SSTP 头 4 字节: 0x10 | (控制 0x01 / 数据 0x00) | 长度(高 4 位保留位置 0x8)
-  数据报文: 头 + FF 03 + PPP 帧 (PPP 帧 = 协议 2 字节 + code/id/长度 + 选项)
-  控制报文: 头 + 消息类型 2 字节 + 属性数 2 字节 + 属性(保留 1 + id 1 + 长度 2 + 数据)
-
-用法:
-  python3 scripts/sstp_check.py --file vpngate-v2ray.txt
-  python3 scripts/sstp_check.py --file vpngate-v2ray.txt --limit 20 --verbose
-  python3 scripts/sstp_check.py --link 'vless://...' --tcp --verbose
-  python3 scripts/sstp_check.py --csv vpngate.csv --workers 32 --out valid_nodes.txt
-
-退出码恒为 0(统计信息打印在 stdout), 便于在 CI 里自由判断。
-"""
 
 import argparse
-import csv as csvmod
-import ipaddress
-import os
-import random
 import re
+import csv as csvmod
 import socket
 import ssl
 import struct
 import sys
 import time
-import urllib.parse
 import uuid
 import warnings
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -63,7 +23,6 @@ PPP_LCP = 0xC021
 PPP_PAP = 0xC023
 PPP_IPCP = 0x8021
 PPP_IPV4 = 0x0021
-SSTP_RE = re.compile(r"sstp://([^@\s]+)@([^:/?#\s]+):(\d+)")
 IPV4_RE = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 
 
@@ -263,11 +222,13 @@ class SstpProbe:
     # ---- 建链 ----
 
     def establish(self):
+        import uuid as _uuid
+
         request = (
             "SSTP_DUPLEX_POST %s HTTP/1.1\r\n"
             "Host: %s\r\n"
             "Content-Length: 18446744073709551615\r\n"
-            "SSTPCORRELATIONID: {%s}\r\n\r\n" % (SSTP_PATH, self.host, uuid.uuid4())
+            "SSTPCORRELATIONID: {%s}\r\n\r\n" % (SSTP_PATH, self.host, _uuid.uuid4())
         ).encode()
         mru = struct.pack(">H", 1500)
         self.send(
@@ -335,57 +296,6 @@ class SstpProbe:
         self.my_ip = my_ip
         return my_ip
 
-    # ---- PPP 之上手搓 IPv4/TCP ----
-
-    def _tcp_frame(self, src, dst, sport, dport, seq, ack, flags, payload=b""):
-        tcp = (
-            struct.pack(">HHIIBBHHH", sport, dport, seq, ack, 0x50, flags, 65535, 0, 0) + payload
-        )
-        ip_len = 20 + len(tcp)
-        ip = (
-            struct.pack(">BBHHHBBH", 0x45, 0, ip_len, random.randint(0, 65535), 0x4000, 64, 6, 0)
-            + src
-            + dst
-        )
-        ip = ip[:10] + struct.pack(">H", checksum(ip)) + ip[12:]
-        pseudo = src + dst + bytes([0, 6]) + struct.pack(">H", len(tcp))
-        tcp = tcp[:16] + struct.pack(">H", checksum(pseudo + tcp)) + tcp[18:]
-        return sstp_data(struct.pack(">H", PPP_IPV4) + ip + tcp)
-
-    def tcp_handshake(self, target_ip, target_port, rounds=40):
-        """经 SSTP/PPP 隧道对 target_ip:target_port 完成三次握手。"""
-        src = socket.inet_aton(self.my_ip)
-        dst = socket.inet_aton(target_ip)
-        sport = random.randint(10000, 60000)
-        seq = random.randint(0, 0xFFFFFFFF)
-
-        self.send(self._tcp_frame(src, dst, sport, target_port, seq, 0, 0x02))  # SYN
-        seq = (seq + 1) & 0xFFFFFFFF
-
-        for _ in range(rounds):
-            ctrl, body = self.read_packet()
-            if ctrl:
-                continue
-            ppp = self.parse_ppp(body)
-            if not ppp or ppp["protocol"] != PPP_IPV4:
-                continue
-            ip = ppp["ip"]
-            if len(ip) < 40 or ip[9] != 6:
-                continue
-            ihl = (ip[0] & 0x0F) * 4
-            if struct.unpack(">H", ip[ihl : ihl + 2])[0] != target_port:
-                continue
-            if struct.unpack(">H", ip[ihl + 2 : ihl + 4])[0] != sport:
-                continue
-            flags = ip[ihl + 13]
-            if flags & 0x12 != 0x12:           # 只要 SYN+ACK
-                continue
-            their_seq = struct.unpack(">I", ip[ihl + 4 : ihl + 8])[0]
-            ack = (their_seq + 1) & 0xFFFFFFFF
-            self.send(self._tcp_frame(src, dst, sport, target_port, seq, ack, 0x10))  # ACK
-            return True
-        return False
-
     def close(self):
         try:
             self.sock.close()
@@ -398,56 +308,19 @@ class SstpProbe:
 # --------------------------------------------------------------------------
 
 class Node:
-    __slots__ = ("host", "port", "user", "password", "label", "link")
+    __slots__ = ("host", "port", "user", "password", "label", "link", "country")
 
-    def __init__(self, host, port, user="vpn", password="vpn", label="", link=""):
+    def __init__(self, host, port, user="vpn", password="vpn", label="", link="", country=""):
         self.host = host
         self.port = int(port)
         self.user = user or "vpn"
         self.password = password or "vpn"
         self.label = label or "%s:%s" % (host, port)
         self.link = link
+        self.country = country or ""
 
     def __repr__(self):
         return "<Node %s>" % self.label
-
-
-def node_from_sstp(value):
-    """从 sstp://user:pass@host:port 解析。"""
-    m = SSTP_RE.search(value)
-    if not m:
-        return None
-    user, _, password = m.group(1).partition(":")
-    return Node(m.group(2), m.group(3), user, password or "vpn", label="%s:%s" % (m.group(2), m.group(3)))
-
-
-def nodes_from_lines(lines):
-    """支持 vless:// 链接 / sstp:// / host:port 三种输入。"""
-    nodes = []
-    for raw in lines:
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("vless://"):
-            query = urllib.parse.parse_qs(urllib.parse.urlparse(line).query)
-            path = (query.get("path") or [""])[0]
-            m = SSTP_RE.search(path)
-            if not m:
-                continue
-            node = node_from_sstp(m.group(0))
-            fragment = urllib.parse.unquote(urllib.parse.urlparse(line).fragment or "")
-            node.label = fragment or node.label
-            node.link = line
-            nodes.append(node)
-        elif line.startswith("sstp://"):
-            node = node_from_sstp(line)
-            if node:
-                node.link = line
-                nodes.append(node)
-        elif re.match(r"^[\w.\-]+:\d+$", line):
-            host, port = line.rsplit(":", 1)
-            nodes.append(Node(host, port))
-    return nodes
 
 
 def nodes_from_csv(path, limit=None):
@@ -457,10 +330,12 @@ def nodes_from_csv(path, limit=None):
         for row in csvmod.DictReader(f):
             host = (row.get("Hostname") or row.get("IP") or "").strip()
             port = (row.get("TCP_Port") or "").strip()
+            country = (row.get("Country") or "").strip()
             if not host or not port.isdigit():
                 continue
-            node = Node(host, port)
-            node.label = "%s (%s)" % (host, (row.get("Country") or "").strip())
+            node = Node(host, port, country=country)
+            node.label = "%s (%s)" % (host, country)
+            node.link = "sstp://vpn:vpn@%s:%s" % (host, port)
             nodes.append(node)
             if limit and len(nodes) >= limit:
                 break
@@ -471,19 +346,13 @@ def nodes_from_csv(path, limit=None):
 # 检测
 # --------------------------------------------------------------------------
 
-def check_node(node, timeout, tcp_target=None, sni=None):
+def check_node(node, timeout, sni=None):
     probe = SstpProbe(node.host, node.port, node.user, node.password, timeout, sni)
     started = time.time()
     try:
         probe.connect()
         ip = probe.establish()
         detail = "ip=%s" % ip
-        if tcp_target:
-            host, port = tcp_target
-            target_ip = host if IPV4_RE.match(host) else socket.gethostbyname(host)
-            if not probe.tcp_handshake(target_ip, port):
-                raise SstpError("tcp handshake timeout (%s:%s)" % (host, port))
-            detail += " tcp=ok"
         return node, True, "%s %.1fs" % (detail, time.time() - started)
     except Exception as exc:
         return node, False, "%s: %s" % (type(exc).__name__, exc)
@@ -493,52 +362,30 @@ def check_node(node, timeout, tcp_target=None, sni=None):
 
 def main():
     parser = argparse.ArgumentParser(description="用 SSTP 握手验证 VPNGate 节点有效性(无需 xray)")
-    src = parser.add_mutually_exclusive_group()
-    src.add_argument("--file", help="链接文件 (vpngate-v2ray.txt / vpngate.txt / sstp:// 列表)")
-    src.add_argument("--link", help="单条 vless:// 或 sstp:// 链接")
-    src.add_argument("--csv", help="vpngate.csv (用 Hostname + TCP_Port)")
+    parser.add_argument("--csv", required=True, help="vpngate.csv (用 Country + Hostname + TCP_Port)")
     parser.add_argument("--workers", type=int, default=16, help="并发数 (默认 16)")
     parser.add_argument("--timeout", type=int, default=15, help="单节点超时秒数 (默认 15)")
     parser.add_argument("--limit", type=int, help="只测前 N 个")
-    parser.add_argument("--tcp", metavar="HOST:PORT", help="额外验证: 经隧道对 HOST:PORT 完成 TCP 三次握手")
     parser.add_argument("--user", default="vpn", help="PAP 用户名 (默认 vpn)")
     parser.add_argument("--password", default="vpn", help="PAP 密码 (默认 vpn)")
     parser.add_argument("--sni", help="TLS SNI (默认用节点域名)")
-    parser.add_argument("--out", help="把有效节点写入该文件(原链接, 无链接则写 sstp://)")
+    parser.add_argument("--out", default="valid_nodes.txt", help="把有效节点写入该文件(默认 valid_nodes.txt)")
     parser.add_argument("--verbose", action="store_true", help="逐条打印结果")
     args = parser.parse_args()
 
-    if args.csv:
-        nodes = nodes_from_csv(args.csv, args.limit)
-        source = args.csv
-    elif args.link:
-        nodes = nodes_from_lines([args.link])
-        source = "命令行链接"
-    elif args.file:
-        with open(args.file, encoding="utf-8") as f:
-            nodes = nodes_from_lines(f.readlines())
-        if args.limit:
-            nodes = nodes[: args.limit]
-        source = args.file
-    else:
-        parser.error("需要 --file / --link / --csv 之一")
-        return 2
+    nodes = nodes_from_csv(args.csv, args.limit)
+    source = args.csv
 
     if not nodes:
         print("没有解析到任何节点")
         return 0
 
-    tcp_target = None
-    if args.tcp:
-        host, _, port = args.tcp.rpartition(":")
-        tcp_target = (host, int(port or 80))
-
-    print("待测节点: %d (来源 %s)%s" % (len(nodes), source, ", 含 TCP 出网验证" if tcp_target else ""))
+    print("待测节点: %d (来源 %s)" % (len(nodes), source))
 
     valid, invalid = [], []
     done = 0
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
-        futures = {ex.submit(check_node, n, args.timeout, tcp_target, args.sni): n for n in nodes}
+        futures = {ex.submit(check_node, n, args.timeout, args.sni): n for n in nodes}
         for fut in as_completed(futures):
             node, ok, detail = fut.result()
             (valid if ok else invalid).append((node, detail))
@@ -556,7 +403,7 @@ def main():
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
             for node, _ in valid:
-                f.write((node.link or "sstp://%s:%s@%s:%d" % (node.user, node.password, node.host, node.port)) + "\n")
+                f.write("sstp://vpn:vpn@%s:%d#%s\n" % (node.host, node.port, node.country))
         print("有效节点已写入: %s (%d 条)" % (args.out, len(valid)))
     return 0
 
