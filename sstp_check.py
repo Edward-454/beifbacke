@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 
-
 import argparse
 import re
-import csv as csvmod
 import socket
 import ssl
 import struct
 import sys
 import time
-import uuid
 import warnings
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -30,12 +27,7 @@ class SstpError(Exception):
     pass
 
 
-# --------------------------------------------------------------------------
-# 报文构造
-# --------------------------------------------------------------------------
-
 def checksum(data):
-    """Internet 校验和(IPv4 首部 / TCP 伪首部共用)。"""
     if len(data) % 2:
         data += b"\x00"
     total = 0
@@ -47,13 +39,11 @@ def checksum(data):
 
 
 def sstp_data(ppp):
-    """SSTP 数据报文: 4 字节头 + FF 03 + PPP 帧。"""
     size = 6 + len(ppp)
     return bytes([0x10, 0x00, ((size >> 8) & 0x0F) | 0x80, size & 0xFF, 0xFF, 0x03]) + ppp
 
 
 def sstp_control(message_type, attributes=()):
-    """SSTP 控制报文: 4 字节头 + 消息类型 + 属性数 + 属性列表。"""
     body = b""
     for attr_id, data in attributes:
         body += bytes([0, attr_id]) + struct.pack(">H", 4 + len(data)) + data
@@ -67,7 +57,6 @@ def sstp_control(message_type, attributes=()):
 
 
 def ppp_frame(protocol, code, ident, options=()):
-    """PPP 控制帧(带 code/id/长度的标准 PPP 头)。"""
     body = b""
     for opt_type, data in options:
         body += bytes([opt_type, 2 + len(data)]) + data
@@ -80,7 +69,6 @@ def ppp_frame(protocol, code, ident, options=()):
 
 
 def pap_frame(ident, user, password):
-    """PPP PAP Authenticate-Request。"""
     u = user.encode()
     p = password.encode()
     return (
@@ -95,7 +83,6 @@ def pap_frame(ident, user, password):
 
 
 def find_option(payload, opt_type):
-    """在 PPP 选项区里找指定类型的选项, 返回其数据。"""
     i = 0
     while i + 2 <= len(payload):
         t, length = payload[i], payload[i + 1]
@@ -107,13 +94,24 @@ def find_option(payload, opt_type):
     return None
 
 
-# --------------------------------------------------------------------------
-# SSTP 客户端
-# --------------------------------------------------------------------------
+def icmp_packet(ident, seq, payload):
+    header = struct.pack(">BBHHH", 8, 0, 0, ident & 0xFFFF, seq & 0xFFFF)
+    packet = header + payload
+    csum = checksum(packet)
+    packet = struct.pack(">BBH", 8, 0, csum) + packet[4:]
+    return packet
+
+
+def ipv4_packet(src, dst, proto, payload):
+    header_len = 5
+    total_len = 20 + len(payload)
+    header = struct.pack(">BBHHHBBH4s4s", 0x45, 0, total_len, 0, 0, 64, proto, 0, socket.inet_aton(src), socket.inet_aton(dst))
+    csum = checksum(header)
+    header = header[:10] + struct.pack(">H", csum) + header[12:]
+    return header + payload
+
 
 class SstpProbe:
-    """最小化 SSTP 客户端: 建链 + PPP 协商 + 可选 TCP 三次握手。"""
-
     def __init__(self, host, port=443, user="vpn", password="vpn", timeout=15, sni=None):
         self.host = host
         self.port = port
@@ -125,8 +123,6 @@ class SstpProbe:
         self.buf = b""
         self._id = 0
         self.my_ip = None
-
-    # ---- 基础 IO ----
 
     def _recv_exact(self, n):
         while len(self.buf) < n:
@@ -154,9 +150,8 @@ class SstpProbe:
 
     @staticmethod
     def _context(legacy):
-        """legacy=True 时放宽到 TLS1.0 + 低安全级别, 兼容老版本 SoftEther。"""
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        ctx.check_hostname = False          # Gate 用自签证书
+        ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
         if not legacy:
             return ctx
@@ -187,14 +182,13 @@ class SstpProbe:
                 except Exception:
                     pass
                 if "timed out" in str(exc) or isinstance(exc, socket.timeout):
-                    break                    # 网络不通, 换套件重试没有意义
+                    break
         raise SstpError("tls: %s" % last)
 
     def send(self, data):
         self.sock.sendall(data)
 
     def read_packet(self):
-        """读一个 SSTP 报文, 返回 (是否控制报文, 载荷)。"""
         header = self._recv_exact(4)
         length = struct.unpack(">H", header[2:4])[0] & 0x0FFF
         body = self._recv_exact(length - 4) if length > 4 else b""
@@ -202,7 +196,6 @@ class SstpProbe:
 
     @staticmethod
     def parse_ppp(data):
-        """去掉 FF 03 前缀, 解析 PPP 帧。"""
         offset = 2 if len(data) >= 2 and data[0] == 0xFF and data[1] == 0x03 else 0
         if len(data) - offset < 4:
             return None
@@ -219,8 +212,6 @@ class SstpProbe:
             "raw": data[offset:],
         }
 
-    # ---- 建链 ----
-
     def establish(self):
         import uuid as _uuid
 
@@ -233,7 +224,7 @@ class SstpProbe:
         mru = struct.pack(">H", 1500)
         self.send(
             request
-            + sstp_control(0x0001, [(1, struct.pack(">H", 1))])      # 封装协议 = PPP
+            + sstp_control(0x0001, [(1, struct.pack(">H", 1))])
             + sstp_data(ppp_frame(PPP_LCP, 1, self.next_id(), [(1, mru)]))
         )
 
@@ -250,13 +241,13 @@ class SstpProbe:
         for _ in range(40):
             ctrl, body = self.read_packet()
             if ctrl:
-                continue                       # 控制报文(CONNECT_ACK 等)无需回应
+                continue
             ppp = self.parse_ppp(body)
             if not ppp:
                 continue
 
             if ppp["protocol"] == PPP_LCP:
-                if ppp["code"] == 1:           # Configure-Request -> Configure-Ack
+                if ppp["code"] == 1:
                     ack = bytearray(ppp["raw"])
                     ack[2] = 2
                     if lcp_opened and not authenticated:
@@ -264,28 +255,28 @@ class SstpProbe:
                         authenticated = True
                     else:
                         self.send(sstp_data(bytes(ack)))
-                elif ppp["code"] == 2:         # 链路已开 -> 发 PAP 认证
+                elif ppp["code"] == 2:
                     lcp_opened = True
                     if not authenticated:
                         self.send(sstp_data(pap_frame(self.next_id(), self.user, self.password)))
                         authenticated = True
 
             elif ppp["protocol"] == PPP_PAP:
-                if ppp["code"] == 2:           # 认证通过 -> 申请 IPCP 地址
+                if ppp["code"] == 2:
                     self.send(sstp_data(ppp_frame(PPP_IPCP, 1, self.next_id(), [(3, b"\x00\x00\x00\x00")])))
                 elif ppp["code"] == 3:
                     raise SstpError("pap rejected")
 
             elif ppp["protocol"] == PPP_IPCP:
-                if ppp["code"] == 1:           # 对方也要地址 -> Ack
+                if ppp["code"] == 1:
                     ack = bytearray(ppp["raw"])
                     ack[2] = 2
                     self.send(sstp_data(bytes(ack)))
-                elif ppp["code"] == 3:         # Nak: 采纳对方给的 IP 再请求一次
+                elif ppp["code"] == 3:
                     option = find_option(ppp["payload"], 3)
                     if option:
                         self.send(sstp_data(ppp_frame(PPP_IPCP, 1, self.next_id(), [(3, option)])))
-                elif ppp["code"] == 2:         # Ack: 拿到虚拟 IP
+                elif ppp["code"] == 2:
                     option = find_option(ppp["payload"], 3)
                     if option:
                         my_ip = ".".join(str(b) for b in option)
@@ -296,6 +287,67 @@ class SstpProbe:
         self.my_ip = my_ip
         return my_ip
 
+    def send_ip(self, packet):
+        self.send(sstp_data(struct.pack(">H", PPP_IPV4) + packet))
+
+    def drain(self, seconds):
+        end = time.time() + seconds
+        total = 0
+        while time.time() < end:
+            self.sock.settimeout(max(0.1, end - time.time()))
+            try:
+                ctrl, body = self.read_packet()
+            except (socket.timeout, SstpError):
+                break
+            if ctrl:
+                continue
+            total += len(body)
+        return total
+
+    def speed_test(self, target="8.8.8.8", count=10, size=1200, max_wait=10):
+        payload = b"\x41" * size
+        ident = 0x1234
+        got = 0
+        rtts = []
+        start = time.time()
+        deadline = start + max_wait
+        seq = 1
+        while seq <= count and time.time() < deadline:
+            pkt = ipv4_packet(self.my_ip, target, 1, icmp_packet(ident, seq, payload))
+            self.send_ip(pkt)
+            t0 = time.time()
+            sub_deadline = time.time() + max_wait
+            while time.time() < sub_deadline and time.time() < deadline:
+                self.sock.settimeout(max(0.1, min(sub_deadline, deadline) - time.time()))
+                try:
+                    ctrl, body = self.read_packet()
+                except (socket.timeout, SstpError):
+                    break
+                if ctrl:
+                    continue
+                ppp = self.parse_ppp(body)
+                if not ppp or ppp.get("protocol") != PPP_IPV4:
+                    continue
+                ip = ppp["ip"]
+                if len(ip) < 28:
+                    continue
+                ihl = (ip[0] & 0x0F) * 4
+                if ip[9] != 1 or ip[ihl] != 0:
+                    continue
+                reply_seq = ((ip[ihl + 6] << 8) | ip[ihl + 7]) & 0xFFFF
+                if reply_seq == (seq & 0xFFFF):
+                    rtts.append(time.time() - t0)
+                    got += 1
+                    break
+            seq += 1
+        elapsed = time.time() - start
+        total_rtt = sum(rtts)
+        if got == 0 or total_rtt <= 0:
+            return 0.0, 0, elapsed
+        rtt_avg = total_rtt / got
+        throughput = (size * 2 + 56) * 8 / rtt_avg / 1_000_000
+        return throughput, got, elapsed
+
     def close(self):
         try:
             self.sock.close()
@@ -303,12 +355,8 @@ class SstpProbe:
             pass
 
 
-# --------------------------------------------------------------------------
-# 目标解析
-# --------------------------------------------------------------------------
-
 class Node:
-    __slots__ = ("host", "port", "user", "password", "label", "link", "country")
+    __slots__ = ("host", "port", "user", "password", "label", "link", "country", "speed")
 
     def __init__(self, host, port, user="vpn", password="vpn", label="", link="", country=""):
         self.host = host
@@ -318,15 +366,16 @@ class Node:
         self.label = label or "%s:%s" % (host, port)
         self.link = link
         self.country = country or ""
+        self.speed = 0.0
 
     def __repr__(self):
         return "<Node %s>" % self.label
 
 
 def nodes_from_csv(path, limit=None):
-    """: 从 gate.csv 读取 (列: Country,Hostname,IP,Speed_Mbps,TCP_Port)。"""
     nodes = []
     with open(path, encoding="utf-8", newline="") as f:
+        import csv as csvmod
         for row in csvmod.DictReader(f):
             host = (row.get("Hostname") or row.get("IP") or "").strip()
             port = (row.get("TCP_Port") or "").strip()
@@ -342,18 +391,21 @@ def nodes_from_csv(path, limit=None):
     return nodes
 
 
-# --------------------------------------------------------------------------
-# 检测
-# --------------------------------------------------------------------------
-
-def check_node(node, timeout, sni=None):
+def check_node(node, timeout, sni=None, do_speed=False, speed_count=20, min_speed=0.0):
     probe = SstpProbe(node.host, node.port, node.user, node.password, timeout, sni)
     started = time.time()
     try:
         probe.connect()
         ip = probe.establish()
         detail = "ip=%s" % ip
-        return node, True, "%s %.1fs" % (detail, time.time() - started)
+        if do_speed:
+            speed, got, elapsed = probe.speed_test(count=speed_count)
+            node.speed = speed
+            detail = "ip=%s speed=%.2fMbps replies=%d/%d" % (ip, speed, got, speed_count)
+            if speed < min_speed:
+                return node, False, detail + " (低于阈值 %.2f)" % min_speed
+        detail += " %.1fs" % (time.time() - started)
+        return node, True, detail
     except Exception as exc:
         return node, False, "%s: %s" % (type(exc).__name__, exc)
     finally:
@@ -361,50 +413,71 @@ def check_node(node, timeout, sni=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="用 SSTP 握手验证 VPNGate 有效性(无需 xray)")
-    parser.add_argument("--csv", required=True, help="gate.csv (用 Country + Hostname + TCP_Port)")
-    parser.add_argument("--workers", type=int, default=16, help="并发数 (默认 16)")
-    parser.add_argument("--timeout", type=int, default=15, help="单超时秒数 (默认 15)")
-    parser.add_argument("--limit", type=int, help="只测前 N 个")
-    parser.add_argument("--user", default="vpn", help="PAP 用户名 (默认 )")
-    parser.add_argument("--password", default="vpn", help="PAP 密码 (默认 )")
-    parser.add_argument("--sni", help="TLS SNI (默认用域名)")
-    parser.add_argument("--out", default="valid_nodes.txt", help="把有效写入该文件(默认 valid_nodes.txt)")
-    parser.add_argument("--verbose", action="store_true", help="逐条打印结果")
+    parser = argparse.ArgumentParser(description="SSTP 握手验证 VPNGate 节点并测速")
+    parser.add_argument("--csv", required=True, help="vpngate.csv")
+    parser.add_argument("--workers", type=int, default=16)
+    parser.add_argument("--timeout", type=int, default=15)
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--user", default="vpn")
+    parser.add_argument("--password", default="vpn")
+    parser.add_argument("--sni")
+    parser.add_argument("--speed", action="store_true", help="启用隧道内测速")
+    parser.add_argument("--speed-count", type=int, default=20, help="测速发包数量")
+    parser.add_argument("--min-speed", type=float, default=0.0, help="最低速度阈值 Mbps")
+    parser.add_argument("--out", default="valid_nodes.txt", help="输出文件（默认 valid_nodes.txt）")
+    parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
 
     nodes = nodes_from_csv(args.csv, args.limit)
-    source = args.csv
 
     if not nodes:
-        print("没有解析到任何")
+        print("没有解析到任何节点")
         return 0
 
-    print("待测: %d (来源 %s)" % (len(nodes), source))
+    print("待测节点: %d (来源 %s)%s" % (len(nodes), args.csv, " [测速开启]" if args.speed else ""))
 
     valid, invalid = [], []
     done = 0
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
-        futures = {ex.submit(check_node, n, args.timeout, args.sni): n for n in nodes}
+        futures = {
+            ex.submit(check_node, n, args.timeout, args.sni, args.speed, args.speed_count, args.min_speed): n
+            for n in nodes
+        }
         for fut in as_completed(futures):
             node, ok, detail = fut.result()
             (valid if ok else invalid).append((node, detail))
             done += 1
             if args.verbose:
                 print("[%s] %-46s %s" % ("OK " if ok else "BAD", node.label, detail), flush=True)
-            elif done % 50 == 0 or done == len(nodes):
+            elif done % 25 == 0 or done == len(nodes):
                 print("进度 %d/%d: 有效 %d, 无效 %d" % (done, len(nodes), len(valid), len(invalid)), flush=True)
 
     ratio = len(valid) / len(nodes)
     print("有效: %d, 无效: %d, 有效比例: %.1f%%" % (len(valid), len(invalid), ratio * 100))
+
+    valid.sort(key=lambda x: x[0].speed, reverse=True)
+    invalid.sort(key=lambda x: x[0].speed, reverse=True)
+
+    print("\n有效节点(按速度降序):")
+    for node, detail in valid:
+        if args.speed:
+            print("  %8.2f Mbps  %s" % (node.speed, node.label))
+        else:
+            print("  %s (%s)" % (node.label, detail))
+
+    print("\n无效节点(前20):")
     for node, detail in invalid[:20]:
-        print("  - 无效 %s (%s)" % (node.label, detail))
+        print("  - %s (%s)" % (node.label, detail))
 
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
             for node, _ in valid:
-                f.write("sstp://%s:%d#%s\n" % (node.host, node.port, node.country))
-        print("有效已写入: %s (%d 条)" % (args.out, len(valid)))
+                if args.speed:
+                    f.write("sstp://%s:%d#%s速度%.2fm/s\n" % (node.host, node.port, node.country, node.speed))
+                else:
+                    f.write("sstp://%s:%d#%s\n" % (node.host, node.port, node.country))
+        print("\n有效节点已写入: %s (%d 条, 速度降序)" % (args.out, len(valid)))
+
     return 0
 
 
