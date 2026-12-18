@@ -1,0 +1,62 @@
+sstp://public-vpn-105.opengw.net:443#Japan
+sstp://public-vpn-164.opengw.net:443#Japan
+sstp://vpn498127951.opengw.net:1293#Japan
+sstp://public-vpn-124.opengw.net:443#Japan
+sstp://public-vpn-67.opengw.net:443#Japan
+sstp://public-vpn-152.opengw.net:443#Japan
+sstp://vpn528436896.opengw.net:1778#Japan
+sstp://public-vpn-71.opengw.net:443#Japan
+sstp://vpn544980346.opengw.net:1910#Japan
+sstp://vpn190140048.opengw.net:1484#Japan
+sstp://vpn133548335.opengw.net:1960#Japan
+sstp://vpn673622597.opengw.net:1592#Japan
+sstp://vpn101373190.opengw.net:1339#Japan
+sstp://vpn471339954.opengw.net:1226#Japan
+sstp://vpn228273615.opengw.net:1454#Japan
+sstp://vpn188345165.opengw.net:1448#Japan
+sstp://vpn484185679.opengw.net:1917#Japan
+sstp://public-vpn-217.opengw.net:443#Japan
+sstp://vpn285486729.opengw.net:1291#Japan
+sstp://vpn757848378.opengw.net:1362#Japan
+sstp://public-vpn-225.opengw.net:443#Japan
+sstp://laud.opengw.net:443#Japan
+sstp://public-vpn-114.opengw.net:443#Japan
+sstp://public-vpn-236.opengw.net:443#Japan
+sstp://public-vpn-50.opengw.net:443#Japan
+sstp://vpn333700737.opengw.net:1961#Japan
+sstp://vpn530466938.opengw.net:1851#Japan
+sstp://vpn616337766.opengw.net:1914#Japan
+sstp://vpn325993554.opengw.net:1607#Korea Republic of
+sstp://vpn160014288.opengw.net:1701#Japan
+sstp://vpn439781484.opengw.net:1570#Korea Republic of
+sstp://vpn824055154.opengw.net:1202#Korea Republic of
+sstp://public-vpn-200.opengw.net:443#Japan
+sstp://vpn133538653.opengw.net:995#Korea Republic of
+sstp://public-vpn-204.opengw.net:443#Japan
+sstp://vpn159419172.opengw.net:1579#Japan
+sstp://vpn737724616.opengw.net:1685#Korea Republic of
+sstp://vpn230691282.opengw.net:1779#Korea Republic of
+sstp://vpn840444607.opengw.net:1474#Korea Republic of
+sstp://vpn498800789.opengw.net:995#Korea Republic of
+sstp://vpn386189651.opengw.net:1204#Korea Republic of
+sstp://vpn545221371.opengw.net:995#Korea Republic of
+sstp://vpn742486003.opengw.net:1427#Korea Republic of
+sstp://vpn543036782.opengw.net:1388#Korea Republic of
+sstp://vpn382961650.opengw.net:1259#Korea Republic of
+sstp://vpn368704878.opengw.net:1511#Korea Republic of
+sstp://vpn986327381.opengw.net:1518#Korea Republic of
+sstp://vpn756815640.opengw.net:1530#Korea Republic of
+sstp://vpn316272186.opengw.net:1600#Korea Republic of
+sstp://vpn774482453.opengw.net:995#Korea Republic of
+sstp://vpn324168628.opengw.net:995#Korea Republic of
+sstp://vpn416596627.opengw.net:995#Korea Republic of
+sstp://vpn603192043.opengw.net:1410#Korea Republic of
+sstp://opengw.opengw.net:443#Romania
+sstp://vpn812677596.opengw.net:995#Korea Republic of
+sstp://vpn179181269.opengw.net:1420#Russian Federation
+sstp://vpn713264157.opengw.net:992#Taiwan
+sstp://vpn800048066.opengw.net:1738#Thailand
+sstp://vpn701215762.opengw.net:1469#Thailand
+sstp://vpn131454399.opengw.net:1606#Thailand
+sstp://vpn923730258.opengw.net:1343#Viet Nam
+sstp://vpn630618755.opengw.net:1956#Viet Nam
