@@ -413,8 +413,8 @@ def check_node(node, timeout, sni=None, do_speed=False, speed_count=20, min_spee
 
 
 def main():
-    parser = argparse.ArgumentParser(description="SSTP 握手验证 VPNGate 节点并测速")
-    parser.add_argument("--csv", required=True, help="vpngate.csv")
+    parser = argparse.ArgumentParser(description="SSTP 握手验证 Gate 并测速")
+    parser.add_argument("--csv", required=True, help="gate.csv")
     parser.add_argument("--workers", type=int, default=16)
     parser.add_argument("--timeout", type=int, default=15)
     parser.add_argument("--limit", type=int)
@@ -431,10 +431,10 @@ def main():
     nodes = nodes_from_csv(args.csv, args.limit)
 
     if not nodes:
-        print("没有解析到任何节点")
+        print("没有解析到任何")
         return 0
 
-    print("待测节点: %d (来源 %s)%s" % (len(nodes), args.csv, " [测速开启]" if args.speed else ""))
+    print("待测: %d (来源 %s)%s" % (len(nodes), args.csv, " [测速开启]" if args.speed else ""))
 
     valid, invalid = [], []
     done = 0
@@ -458,14 +458,14 @@ def main():
     valid.sort(key=lambda x: x[0].speed, reverse=True)
     invalid.sort(key=lambda x: x[0].speed, reverse=True)
 
-    print("\n有效节点(按速度降序):")
+    print("\n有效(按速度降序):")
     for node, detail in valid:
         if args.speed:
             print("  %8.2f Mbps  %s" % (node.speed, node.label))
         else:
             print("  %s (%s)" % (node.label, detail))
 
-    print("\n无效节点(前20):")
+    print("\n无效(前20):")
     for node, detail in invalid[:20]:
         print("  - %s (%s)" % (node.label, detail))
 
@@ -476,7 +476,7 @@ def main():
                     f.write("sstp://%s:%d#%s速度%.2fm/s\n" % (node.host, node.port, node.country, node.speed))
                 else:
                     f.write("sstp://%s:%d#%s\n" % (node.host, node.port, node.country))
-        print("\n有效节点已写入: %s (%d 条, 速度降序)" % (args.out, len(valid)))
+        print("\n有效已写入: %s (%d 条, 速度降序)" % (args.out, len(valid)))
 
     return 0
 
