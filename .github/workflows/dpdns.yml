@@ -49,7 +49,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: 安装 Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -60,7 +60,7 @@ jobs:
           VPNGATE_LOG: vpngate-fetch.log
         run: python vpngate-daily.py
 
-      - name: 抓取并更新节点库
+      - name: 检测
         env:
           VPNGATE_CSV: vpngate.csv
           VPNGATE_TXT: vpngate.txt
@@ -72,8 +72,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add vpngate.csv vpngate.txt vpngate-fetch.log \
-                  vpngate_tested.csv vpngate-v2ray.txt vpngate-clash.yaml \
-                  vpngate-xhttp.txt README.md
+                  valid_nodes.txt
           if git diff --cached --quiet; then
             echo "无变化, 跳过提交"
           else
