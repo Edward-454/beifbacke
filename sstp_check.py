@@ -403,7 +403,7 @@ def main():
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
             for node, _ in valid:
-                f.write("sstp://vpn:vpn@%s:%d#%s\n" % (node.host, node.port, node.country))
+                f.write("sstp://%s:%d#%s\n" % (node.host, node.port, node.country))
         print("有效已写入: %s (%d 条)" % (args.out, len(valid)))
     return 0
 
