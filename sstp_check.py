@@ -459,11 +459,11 @@ def main():
     invalid.sort(key=lambda x: x[0].speed, reverse=True)
 
     print("\n有效(按速度降序):")
-    for node, detail in valid:
-        if args.speed:
-            print("  %8.2f Mbps  %s" % (node.speed, node.label))
-        else:
-            print("  %s (%s)" % (node.label, detail))
+    #for node, detail in valid:
+       # if args.speed:
+         #   print("  %8.2f Mbps  %s" % (node.speed, node.label))
+       # else:
+          #  print("  %s (%s)" % (node.label, detail))
 
     print("\n无效(前20):")
     for node, detail in invalid[:20]:
