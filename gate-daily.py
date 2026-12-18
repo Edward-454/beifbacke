@@ -13,7 +13,7 @@ HEADER = ["Country", "Hostname", "IP", "Speed_Mbps", "TCP_Port"]
 TIMEOUT = 60
 
 # 固定输出文件名，供 sstp_check.py 使用
-OUTPUT_CSV = "/workspace/gate.csv"
+OUTPUT_CSV = "gate.csv"
 
 
 def fetch_api():
