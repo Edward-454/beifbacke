@@ -23,6 +23,16 @@ jobs:
       - name: 抓取并更新
      
         run: python gate-daily.py
+      - name: 检查变量
+        env:
+          CHECK_API_URL: ${{ secrets.ckurl }}
+        run: |
+          if [ -n "$CHECK_API_URL" ]; then
+            echo "CHECK_API_URL 已设置 (长度: ${#CHECK_API_URL})"
+          else
+            echo "CHECK_API_URL 为空或未设置"
+            exit 1
+          fi
 
       - name: 检测
         env:
