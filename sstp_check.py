@@ -27,7 +27,7 @@ PPP_IPCP = 0x8021
 PPP_IPV4 = 0x0021
 IPV4_RE = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 
-DEFAULT_API_URL = os.environ.get("CHECK_API_URL", "https://")
+DEFAULT_API_URL = os.environ.get("CHECK_API_URL", "").strip()
 API_CHECK_WORKERS = 4
 API_CHECK_RETRIES = 2
 API_CHECK_DELAY = (0.3, 1.0)
@@ -454,6 +454,67 @@ def check_node(node, timeout, sni=None, do_speed=False, speed_count=20, min_spee
         probe.close()
 
 
+def update_cloudflare_dns(proxies, api_token, zone_id, record_name):
+    """Cloudflare DNS TXT 记录更新：先删除旧记录再创建新记录。"""
+    if not api_token or not zone_id or not record_name:
+        print("Cloudflare DNS 更新跳过：缺少 CF_API_TOKEN / CF_ZONE_ID / CF_RECORD_NAME")
+        return False
+
+    base = "https://api.cloudflare.com/client/v4/zones/%s/dns_records" % zone_id
+    headers = {
+        "Authorization": "Bearer %s" % api_token,
+        "Content-Type": "application/json",
+    }
+
+    # 1. 查询旧 TXT 记录
+    try:
+        url = base + "?type=TXT&name=%s" % urllib.parse.quote(record_name, safe="")
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        old_records = data.get("result", []) if isinstance(data, dict) else []
+    except Exception as exc:
+        print("Cloudflare 查询旧记录失败: %s" % (type(exc).__name__))
+        old_records = []
+
+    # 2. 删除旧记录
+    for rec in old_records:
+        rid = rec.get("id")
+        if not rid:
+            continue
+        try:
+            del_url = base + "/%s" % rid
+            del_req = urllib.request.Request(del_url, headers=headers, method="DELETE")
+            with urllib.request.urlopen(del_req, timeout=15) as resp:
+                pass
+            print("  已删除旧记录: %s" % rec.get("content", "")[:60])
+        except Exception as exc:
+            print("  删除旧记录失败: %s" % (type(exc).__name__))
+
+    # 3. 创建新 TXT 记录
+    content = ",".join(proxies)
+    payload = json.dumps({
+        "type": "TXT",
+        "name": record_name,
+        "content": content,
+        "ttl": 120,
+    }).encode("utf-8")
+
+    try:
+        create_req = urllib.request.Request(base, data=payload, headers=headers, method="POST")
+        with urllib.request.urlopen(create_req, timeout=15) as resp:
+            result = json.loads(resp.read().decode("utf-8", errors="replace"))
+        if isinstance(result, dict) and result.get("success"):
+            print("Cloudflare DNS TXT 更新成功: %s" % record_name)
+            print("  内容: %s" % content)
+            return True
+        print("Cloudflare DNS 更新失败: %s" % (result.get("errors") if isinstance(result, dict) else result))
+        return False
+    except Exception as exc:
+        print("Cloudflare DNS 创建记录失败: %s" % (type(exc).__name__))
+        return False
+
+
 def main():
     # 现有功能前先执行：部署项目 URL 检测
     check_deploy_url(DEFAULT_API_URL)
@@ -533,6 +594,22 @@ def main():
     print("  本地有效: %d, 无效: %d, 有效比例: %.1f%%" % (len(valid), len(invalid), ratio * 100))
 
     valid.sort(key=lambda x: x[0].speed, reverse=True)
+
+    # 取排行前6个代理
+    top6 = [node.link for node, _ in valid[:6]]
+    print("\n排行前6代理:")
+    for link in top6:
+        print("  %s" % link)
+
+    # Cloudflare DNS TXT 更新
+    cf_token = os.environ.get("CF_API_TOKEN", "").strip()
+    cf_zone = os.environ.get("CF_ZONE_ID", "").strip()
+    cf_name = os.environ.get("CF_RECORD_NAME", "").strip()
+    if top6:
+        print("\n[Cloudflare DNS] 更新 TXT 记录 ...")
+        update_cloudflare_dns(top6, cf_token, cf_zone, cf_name)
+    else:
+        print("\n没有有效节点，跳过 DNS 更新。")
 
     print("\n无效(前20):")
     for node, detail in invalid[:20]:
