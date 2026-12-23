@@ -27,7 +27,7 @@ PPP_IPCP = 0x8021
 PPP_IPV4 = 0x0021
 IPV4_RE = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 
-DEFAULT_API_URL = os.environ.get("CHECK_API_URL", "https://cks5.sbx.cc.cd/")
+DEFAULT_API_URL = os.environ.get("CHECK_API_URL", "https://cks5.sbx.cc.c/")
 API_CHECK_WORKERS = 4
 API_CHECK_RETRIES = 2
 API_CHECK_DELAY = (0.3, 1.0)
