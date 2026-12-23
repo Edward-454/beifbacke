@@ -18,17 +18,15 @@ jobs:
       - name: 检出仓库
         uses: actions/checkout@v7
 
-      - name: 安装 Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
+      
 
-      - name: 抓取并更新节点库
+      - name: 抓取并更新
      
         run: python gate-daily.py
 
       - name: 检测
-  
+        env:
+           CHECK_API_URL: ${{ secrets.ckurl }}
         run: python sstp_check.py --csv gate.csv --workers 32 --out valid_nodes.txt
 
       - name: 提交结果
