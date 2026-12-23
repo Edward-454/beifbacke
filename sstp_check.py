@@ -606,9 +606,9 @@ def main():
 
     valid.sort(key=lambda x: x[0].speed, reverse=True)
 
-    # 取排行前6个代理
+    # 取排行前5个代理
     top5 = [node.link for node, _ in valid[:5]]
-    print("\n排行前5代理:")
+    print("\n排行前5:")
     for link in top5:
         print("  %s" % link)
 
@@ -616,13 +616,13 @@ def main():
     cf_token = os.environ.get("CF_API_TOKEN", "").strip()
     cf_zone = os.environ.get("CF_ZONE_ID", "").strip()
     cf_name = os.environ.get("CF_RECORD_NAME", "").strip()
-    if top6:
+    if top5:
         print("\n[Cloudflare DNS] 更新 TXT 记录 ...")
-        update_cloudflare_dns(top6, cf_token, cf_zone, cf_name)
+        update_cloudflare_dns(top5, cf_token, cf_zone, cf_name)
     else:
-        print("\n没有有效节点，跳过 DNS 更新。")
+        print("\n没有，跳过 DNS 更新。")
 
-    print("\n无效(前20):")
+    
     for node, detail in invalid[:20]:
         print("  - %s (%s)" % (node.label, detail))
 
