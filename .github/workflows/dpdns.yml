@@ -13,7 +13,7 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 30
     steps:
       - name: 检出仓库
         uses: actions/checkout@v7
@@ -36,8 +36,7 @@ jobs:
             --workers 4 \
             --timeout 15 \
             --api-workers 4 \
-            --out valid_nodes.txt \
-            --verbose
+            --out valid_nodes.txt
       - name: 提交结果
         run: |
           git config user.name "github-actions[bot]"
