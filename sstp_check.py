@@ -490,7 +490,7 @@ def update_cloudflare_dns(proxies, api_token, zone_id, record_name):
                 with urllib.request.urlopen(del_req, timeout=30) as resp:
                     del_data = json.loads(resp.read().decode("utf-8", errors="replace"))
                 if isinstance(del_data, dict) and del_data.get("success"):
-                    print("  已删除旧记录: %s" % rec.get("content", "")[:60])
+                    print("  已删除旧记录 ")
                     deleted = True
                     break
                 else:
@@ -517,7 +517,7 @@ def update_cloudflare_dns(proxies, api_token, zone_id, record_name):
             result = json.loads(resp.read().decode("utf-8", errors="replace"))
         if isinstance(result, dict) and result.get("success"):
             print("Cloudflare DNS TXT 更新成功: %s" % record_name)
-            print("  内容: %s" % content)
+            #print("  内容: %s" % content)
             return True
         print("Cloudflare DNS 更新失败: %s" % (result.get("errors") if isinstance(result, dict) else result))
         return False
@@ -549,7 +549,7 @@ def main():
 
     nodes = nodes_from_csv(args.csv, args.limit)
     if not nodes:
-        print("没有解析到任何节点")
+        print("没有解析到任何点")
         return 0
 
     # 统一凭据（不打印）
@@ -580,7 +580,7 @@ def main():
 
     print("  API 通过: %d, 丢弃: %d" % (len(api_passed), api_failed))
     if not api_passed:
-        print("没有节点通过 API 检测，结束。")
+        print("没有节通过 API 检测，结束。")
         return 0
 
     # ---------- 阶段2：本地握手检测 ----------
@@ -608,9 +608,9 @@ def main():
 
     # 取排行前5个代理
     top5 = [node.link for node, _ in valid[:5]]
-    print("\n排行前5:")
-    for link in top5:
-        print("  %s" % link)
+    #print("\n排行前5:")
+    #for link in top5:
+      #  print("  %s" % link)
 
     # Cloudflare DNS TXT 更新
     cf_token = os.environ.get("CF_API_TOKEN", "").strip()
