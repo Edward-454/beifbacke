@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 
 import argparse
+import json
+import os
+import random
 import re
 import socket
 import ssl
 import struct
 import sys
 import time
+import urllib.parse
+import urllib.request
 import warnings
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -21,6 +26,11 @@ PPP_PAP = 0xC023
 PPP_IPCP = 0x8021
 PPP_IPV4 = 0x0021
 IPV4_RE = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
+
+DEFAULT_API_URL = os.environ.get("CHECK_API_URL", "https://cks5.sbx.cc.cd/")
+API_CHECK_WORKERS = 4
+API_CHECK_RETRIES = 2
+API_CHECK_DELAY = (0.3, 1.0)
 
 
 class SstpError(Exception):
@@ -391,6 +401,38 @@ def nodes_from_csv(path, limit=None):
     return nodes
 
 
+def check_deploy_url(url=DEFAULT_API_URL):
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "sstp_check"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            print("部署项目 URL 可访问: %s (HTTP %d)" % (url, resp.status))
+            return True
+    except Exception as exc:
+        print("部署项目 URL 不可访问: %s (%s: %s)" % (url, type(exc).__name__, exc))
+        return False
+
+
+def api_check_node(node, api_base, timeout=15):
+    """阶段1：调用 Workers /check?proxy=sstp://user:pass@host:port，仅 success:true 才放行。"""
+    link = node.link or "sstp://%s:%s@%s:%d" % (node.user, node.password, node.host, node.port)
+    url = api_base.rstrip("/") + "/check?proxy=" + urllib.parse.quote(link, safe=":/@")
+    last_err = None
+    for attempt in range(API_CHECK_RETRIES + 1):
+        try:
+            time.sleep(random.uniform(*API_CHECK_DELAY))
+            req = urllib.request.Request(url, headers={"User-Agent": "sstp_check"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            if isinstance(data, dict) and data.get("success") is True:
+                return node, True, "api=ok"
+            return node, False, "api=fail"
+        except Exception as exc:
+            last_err = exc
+            if attempt < API_CHECK_RETRIES:
+                time.sleep(1.0 + attempt)
+    return node, False, "api=error (%s)" % (type(last_err).__name__ if last_err else "unknown")
+
+
 def check_node(node, timeout, sni=None, do_speed=False, speed_count=20, min_speed=0.0):
     probe = SstpProbe(node.host, node.port, node.user, node.password, timeout, sni)
     started = time.time()
@@ -413,57 +455,84 @@ def check_node(node, timeout, sni=None, do_speed=False, speed_count=20, min_spee
 
 
 def main():
-    parser = argparse.ArgumentParser(description="SSTP 握手验证 Gate 并测速")
-    parser.add_argument("--csv", required=True, help="gate.csv")
-    parser.add_argument("--workers", type=int, default=16)
-    parser.add_argument("--timeout", type=int, default=15)
-    parser.add_argument("--limit", type=int)
+    # 现有功能前先执行：部署项目 URL 检测
+    check_deploy_url(DEFAULT_API_URL)
+
+    parser = argparse.ArgumentParser(description="SSTP 两阶段检测：Workers API -> 本地握手")
+    parser.add_argument("--csv", required=True, help="gate.csv / vpngate.csv")
+    parser.add_argument("--workers", type=int, default=8, help="本地握手并发数")
+    parser.add_argument("--timeout", type=int, default=15, help="本地握手超时秒")
+    parser.add_argument("--limit", type=int, help="限制节点数量")
     parser.add_argument("--user", default="vpn")
     parser.add_argument("--password", default="vpn")
     parser.add_argument("--sni")
     parser.add_argument("--speed", action="store_true", help="启用隧道内测速")
-    parser.add_argument("--speed-count", type=int, default=20, help="测速发包数量")
+    parser.add_argument("--speed-count", type=int, default=10, help="测速发包数量")
     parser.add_argument("--min-speed", type=float, default=0.0, help="最低速度阈值 Mbps")
-    parser.add_argument("--out", default="valid_nodes.txt", help="输出文件（默认 valid_nodes.txt）")
+    parser.add_argument("--out", default="valid_nodes.txt", help="输出文件")
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--api-base", default=DEFAULT_API_URL, help="Workers API 基础 URL")
+    parser.add_argument("--api-workers", type=int, default=API_CHECK_WORKERS, help="API 检测并发数")
     args = parser.parse_args()
 
     nodes = nodes_from_csv(args.csv, args.limit)
-
     if not nodes:
-        print("没有解析到任何")
+        print("没有解析到任何节点")
         return 0
 
-    print("待测: %d (来源 %s)%s" % (len(nodes), args.csv, " [测速开启]" if args.speed else ""))
+    # 统一凭据（不打印）
+    for n in nodes:
+        n.user = args.user
+        n.password = args.password
 
+    print("待测: %d (来源 %s)" % (len(nodes), args.csv))
+
+    # ---------- 阶段1：Workers API 检测 ----------
+    print("\n[阶段1] Workers API 检测 (并发=%d) ..." % args.api_workers)
+    api_passed = []
+    api_failed = 0
+    done = 0
+    with ThreadPoolExecutor(max_workers=args.api_workers) as ex:
+        futures = {ex.submit(api_check_node, n, args.api_base): n for n in nodes}
+        for fut in as_completed(futures):
+            node, ok, detail = fut.result()
+            done += 1
+            if ok:
+                api_passed.append(node)
+            else:
+                api_failed += 1
+            if args.verbose:
+                print("  [%s] %-46s %s" % ("OK " if ok else "BAD", node.label, detail), flush=True)
+            elif done % 10 == 0 or done == len(nodes):
+                print("  进度 %d/%d: 通过 %d, 丢弃 %d" % (done, len(nodes), len(api_passed), api_failed), flush=True)
+
+    print("  API 通过: %d, 丢弃: %d" % (len(api_passed), api_failed))
+    if not api_passed:
+        print("没有节点通过 API 检测，结束。")
+        return 0
+
+    # ---------- 阶段2：本地握手检测 ----------
+    print("\n[阶段2] 本地握手检测 (并发=%d) ..." % args.workers)
     valid, invalid = [], []
     done = 0
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
         futures = {
             ex.submit(check_node, n, args.timeout, args.sni, args.speed, args.speed_count, args.min_speed): n
-            for n in nodes
+            for n in api_passed
         }
         for fut in as_completed(futures):
             node, ok, detail = fut.result()
             (valid if ok else invalid).append((node, detail))
             done += 1
             if args.verbose:
-                print("[%s] %-46s %s" % ("OK " if ok else "BAD", node.label, detail), flush=True)
-            elif done % 25 == 0 or done == len(nodes):
-                print("进度 %d/%d: 有效 %d, 无效 %d" % (done, len(nodes), len(valid), len(invalid)), flush=True)
+                print("  [%s] %-46s %s" % ("OK " if ok else "BAD", node.label, detail), flush=True)
+            elif done % 10 == 0 or done == len(api_passed):
+                print("  进度 %d/%d: 有效 %d, 无效 %d" % (done, len(api_passed), len(valid), len(invalid)), flush=True)
 
-    ratio = len(valid) / len(nodes)
-    print("有效: %d, 无效: %d, 有效比例: %.1f%%" % (len(valid), len(invalid), ratio * 100))
+    ratio = len(valid) / len(api_passed) if api_passed else 0
+    print("  本地有效: %d, 无效: %d, 有效比例: %.1f%%" % (len(valid), len(invalid), ratio * 100))
 
     valid.sort(key=lambda x: x[0].speed, reverse=True)
-    invalid.sort(key=lambda x: x[0].speed, reverse=True)
-
-    print("\n有效(按速度降序):")
-    #for node, detail in valid:
-       # if args.speed:
-         #   print("  %8.2f Mbps  %s" % (node.speed, node.label))
-       # else:
-          #  print("  %s (%s)" % (node.label, detail))
 
     print("\n无效(前20):")
     for node, detail in invalid[:20]:
@@ -476,7 +545,7 @@ def main():
                     f.write("sstp://%s:%d#%s速度%.2fm/s\n" % (node.host, node.port, node.country, node.speed))
                 else:
                     f.write("sstp://%s:%d#%s\n" % (node.host, node.port, node.country))
-        print("\n有效已写入: %s (%d 条, 速度降序)" % (args.out, len(valid)))
+        print("\n双重验证通过已写入: %s (%d 条)" % (args.out, len(valid)))
 
     return 0
 
