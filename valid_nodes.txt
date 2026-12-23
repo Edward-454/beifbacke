@@ -1,40 +1,45 @@
-sstp://vpn850798370.opengw.net:995#Korea Republic of
+sstp://vpn842570382.opengw.net:995#Korea Republic of
 sstp://vpn982001769.opengw.net:1915#Japan
-sstp://vpn699788534.opengw.net:1217#Korea Republic of
-sstp://vpn193195706.opengw.net:995#Japan
-sstp://vpn284288740.opengw.net:1340#Japan
-sstp://vpn579347997.opengw.net:1606#Japan
-sstp://vpn221534934.opengw.net:1251#Japan
-sstp://vpn535506796.opengw.net:1524#Japan
-sstp://vpn782394847.opengw.net:1652#Japan
-sstp://vpn702836191.opengw.net:1927#Korea Republic of
-sstp://vpn892429087.opengw.net:1336#Korea Republic of
-sstp://vpn992704617.opengw.net:995#Korea Republic of
-sstp://vpn868315099.opengw.net:995#Korea Republic of
-sstp://vpn301576507.opengw.net:1353#Korea Republic of
-sstp://vpn186083217.opengw.net:1957#Japan
-sstp://vpn114633678.opengw.net:1729#Japan
-sstp://vpn649304756.opengw.net:995#Korea Republic of
-sstp://vpn741425165.opengw.net:995#Korea Republic of
-sstp://vpn324227079.opengw.net:995#Korea Republic of
-sstp://vpn953960224.opengw.net:1223#Japan
+sstp://vpn822833344.opengw.net:1856#Japan
+sstp://vpn780884596.opengw.net:995#Korea Republic of
+sstp://vpn833488767.opengw.net:1412#Japan
+sstp://vpn519380097.opengw.net:1217#Japan
 sstp://vpn291090802.opengw.net:1878#Japan
-sstp://vpn964247477.opengw.net:1573#Korea Republic of
-sstp://vpn549204742.opengw.net:1538#Japan
-sstp://vpn798979831.opengw.net:995#Korea Republic of
-sstp://vpn587782443.opengw.net:1511#Korea Republic of
-sstp://vpn134340941.opengw.net:995#Korea Republic of
-sstp://vpn337896544.opengw.net:1992#Korea Republic of
-sstp://vpn980000522.opengw.net:995#Korea Republic of
-sstp://vpn742486003.opengw.net:1427#Korea Republic of
-sstp://vpn870454553.opengw.net:1892#Korea Republic of
-sstp://vpn548066491.opengw.net:1928#Korea Republic of
-sstp://vpn314046814.opengw.net:1792#Korea Republic of
-sstp://vpn990249039.opengw.net:1374#Korea Republic of
-sstp://vpn610588987.opengw.net:1253#Spain
-sstp://vpn593012939.opengw.net:995#Korea Republic of
-sstp://vpn463347527.opengw.net:1785#Russian Federation
-sstp://vpn752870532.opengw.net:1528#Russian Federation
-sstp://vpn978689234.opengw.net:1731#Russian Federation
-sstp://vpn923647001.opengw.net:995#Russian Federation
-sstp://vpn871527412.opengw.net:1978#Russian Federation
+sstp://vpn854946375.opengw.net:1456#Korea Republic of
+sstp://vpn531651322.opengw.net:995#Korea Republic of
+sstp://vpn249418964.opengw.net:1641#Japan
+sstp://vpn231490477.opengw.net:995#Korea Republic of
+sstp://vpn549895847.opengw.net:995#Korea Republic of
+sstp://vpn245905369.opengw.net:1362#Korea Republic of
+sstp://vpn892178006.opengw.net:1201#Japan
+sstp://vpn676945411.opengw.net:1236#Korea Republic of
+sstp://vpn947592845.opengw.net:995#Korea Republic of
+sstp://vpn250004179.opengw.net:1578#Korea Republic of
+sstp://vpn272949870.opengw.net:1355#Japan
+sstp://vpn915220325.opengw.net:1264#Korea Republic of
+sstp://vpn591190556.opengw.net:995#Korea Republic of
+sstp://vpn467687265.opengw.net:995#Korea Republic of
+sstp://vpn731000406.opengw.net:1311#Brazil
+sstp://vpn384709964.opengw.net:995#Korea Republic of
+sstp://vpn259327943.opengw.net:1782#Korea Republic of
+sstp://vpn343221110.opengw.net:995#Korea Republic of
+sstp://vpn390160974.opengw.net:995#Korea Republic of
+sstp://vpn837269740.opengw.net:995#Korea Republic of
+sstp://vpn641093880.opengw.net:1241#Korea Republic of
+sstp://vpn366989302.opengw.net:1838#Japan
+sstp://vpn402080134.opengw.net:1486#Japan
+sstp://vpn960606703.opengw.net:995#Korea Republic of
+sstp://vpn239399759.opengw.net:1723#Japan
+sstp://cetsssa.opengw.net:992#Mexico
+sstp://vpn454053944.opengw.net:1849#Korea Republic of
+sstp://vpn430997116.opengw.net:1476#Korea Republic of
+sstp://vpn818512537.opengw.net:995#Korea Republic of
+sstp://vpn550692616.opengw.net:1945#Korea Republic of
+sstp://vpn314359538.opengw.net:1930#Korea Republic of
+sstp://vpn222838868.opengw.net:1848#Russian Federation
+sstp://vpn326613844.opengw.net:995#Korea Republic of
+sstp://vpn189346831.opengw.net:1737#Korea Republic of
+sstp://vpn707893861.opengw.net:1898#Russian Federation
+sstp://vpn471435096.opengw.net:1423#Viet Nam
+sstp://vpn397955876.opengw.net:1938#Russian Federation
+sstp://vpn965865564.opengw.net:1723#Russian Federation
