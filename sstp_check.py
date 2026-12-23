@@ -27,7 +27,7 @@ PPP_IPCP = 0x8021
 PPP_IPV4 = 0x0021
 IPV4_RE = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 
-DEFAULT_API_URL = os.environ.get("CHECK_API_URL", "").strip()
+DEFAULT_API_URL = os.environ.get("CHECK_API_URL")
 API_CHECK_WORKERS = 4
 API_CHECK_RETRIES = 2
 API_CHECK_DELAY = (0.3, 1.0)
@@ -470,26 +470,37 @@ def update_cloudflare_dns(proxies, api_token, zone_id, record_name):
     try:
         url = base + "?type=TXT&name=%s" % urllib.parse.quote(record_name, safe="")
         req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=15) as resp:
+        with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read().decode("utf-8", errors="replace"))
         old_records = data.get("result", []) if isinstance(data, dict) else []
     except Exception as exc:
         print("Cloudflare 查询旧记录失败: %s" % (type(exc).__name__))
         old_records = []
 
-    # 2. 删除旧记录
+    # 2. 删除旧记录（带重试）
     for rec in old_records:
         rid = rec.get("id")
         if not rid:
             continue
-        try:
-            del_url = base + "/%s" % rid
-            del_req = urllib.request.Request(del_url, headers=headers, method="DELETE")
-            with urllib.request.urlopen(del_req, timeout=15) as resp:
-                pass
-            print("  已删除旧记录: %s" % rec.get("content", "")[:60])
-        except Exception as exc:
-            print("  删除旧记录失败: %s" % (type(exc).__name__))
+        deleted = False
+        for attempt in range(3):
+            try:
+                del_url = base + "/%s" % rid
+                del_req = urllib.request.Request(del_url, headers=headers, method="DELETE")
+                with urllib.request.urlopen(del_req, timeout=30) as resp:
+                    del_data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                if isinstance(del_data, dict) and del_data.get("success"):
+                    print("  已删除旧记录: %s" % rec.get("content", "")[:60])
+                    deleted = True
+                    break
+                else:
+                    print("  删除旧记录返回失败: %s" % (del_data.get("errors") if isinstance(del_data, dict) else del_data))
+            except Exception as exc:
+                print("  删除旧记录异常(第%d次): %s" % (attempt + 1, type(exc).__name__))
+                if attempt < 2:
+                    time.sleep(2)
+        if not deleted:
+            print("  无法删除旧记录 %s，继续创建新记录" % rid)
 
     # 3. 创建新 TXT 记录
     content = ",".join(proxies)
