@@ -20,23 +20,14 @@ jobs:
 
       
 
-      - name: 抓取并更新
-     
-        run: python gate-daily.py
-      - name: 检查变量
-        env:
-          CHECK_API_URL: ${{ secrets.ckurl }}
-        run: |
-          if [ -n "$CHECK_API_URL" ]; then
-            echo "CHECK_API_URL 已设置 (长度: ${#CHECK_API_URL})"
-          else
-            echo "CHECK_API_URL 为空或未设置"
-            exit 1
-          fi
+      
 
       - name: 检测
         env:
            CHECK_API_URL: ${{ secrets.ckurl }}
+           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+           CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
+           CF_RECORD_NAME: ${{ secrets.CF_RECORD_NAME }}
         run: python sstp_check.py --csv gate.csv --workers 32 --out valid_nodes.txt
 
       - name: 提交结果
