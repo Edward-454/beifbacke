@@ -502,8 +502,8 @@ def update_cloudflare_dns(proxies, api_token, zone_id, record_name):
         if not deleted:
             print("  无法删除旧记录 %s，继续创建新记录" % rid)
 
-    # 3. 创建新 TXT 记录
-    content = ",".join(proxies)
+    # 3. 创建新 TXT 记录（Cloudflare 要求 TXT 内容前后使用双引号包裹）
+    content = '"' + ",".join(proxies) + '"'
     payload = json.dumps({
         "type": "TXT",
         "name": record_name,
@@ -607,9 +607,9 @@ def main():
     valid.sort(key=lambda x: x[0].speed, reverse=True)
 
     # 取排行前6个代理
-    top6 = [node.link for node, _ in valid[:6]]
-    print("\n排行前6代理:")
-    for link in top6:
+    top5 = [node.link for node, _ in valid[:5]]
+    print("\n排行前5代理:")
+    for link in top5:
         print("  %s" % link)
 
     # Cloudflare DNS TXT 更新
