@@ -30,8 +30,13 @@ jobs:
            CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
            CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
            CF_RECORD_NAME: ${{ secrets.CF_RECORD_NAME }}
-        run: python sstp_check.py --csv gate.csv --workers 32 --out valid_nodes.txt
-
+        run: python3 sstp_check.py \
+            --csv gate.csv \
+            --workers 4 \
+            --timeout 15 \
+            --api-workers 4 \
+            --out valid_nodes.txt \
+            --verbose
       - name: 提交结果
         run: |
           git config user.name "github-actions[bot]"
