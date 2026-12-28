@@ -2,6 +2,9 @@ name: 更新并检测gate
 
 
 on:
+  schedule:
+    # UTC 00:10 = 北京时间 08:10
+    - cron: '10 04 */2 * *'
   workflow_dispatch:  # 由服务器定时器 / Actions 页面手动触发
 
 permissions:
